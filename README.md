@@ -1,21 +1,25 @@
-# perceptual-blockhash
+# blockhash
+
+Version 0.1.0
 
 Rust implementation of 256-bit Blockhash with separate brightness medians for four horizontal bands.
+
+[**Benchmark results**](#performance) · **1.75× to 3.36× speedup** over the reference across 5 inputs. Rust used **42.95% to 70.25% less time** per call. All 5 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-blockhash.git perceptual-blockhash
+cargo add --git https://github.com/3esmit/rust-blockhash.git --branch codex/hash-compatibility-benchmarks blockhash
 ```
 
 ```rust
-use perceptual_blockhash::Rgb;
+use blockhash::Rgb;
 
 let rgb = vec![127; 64 * 64 * 3];
 let image = Rgb { width: 64, height: 64, pixels: &rgb };
-let signature = perceptual_blockhash::hash(&image).unwrap();
+let signature = blockhash::hash(&image).unwrap();
 ```
 
 Pass one decoded `Rgb` image with each dimension between 1 and 1024 pixels. Supply exactly `width * height * 3` bytes of packed RGB8 in row-major order, with orientation already applied.
@@ -24,33 +28,32 @@ The `Vec<String>` contains one 256-bit hash encoded as 64 hexadecimal digits. Co
 
 Bicubic resizing produces a 256×256 RGB image. Each 16×16 block is compared with the median RGB sum of its band. Ties set a bit only when the median exceeds half the maximum possible brightness.
 
-## Implementation notes
+## Performance
 
-At 256×256 the algorithm reads the input buffer directly. It accumulates integer block sums and selects the two central values in each band without sorting the whole band. Doubling both sides of the comparison preserves half-integer medians. A uniform gray level of 128 sets all 256 bits here, while `blockhash-python` at `f28b741` clears them because it uses 256 as the channel scale for the brightness cutoff.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+### `hash` vs. NumPy 2.3.5 + Pillow 13
 
-An index can store each 64-digit hexadecimal value as 32 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **63.07% less** | 2.71× | 455.03 | 1,232.266 |
+| 512×512 noise | **42.95% less** | 1.75× | 2,742.687 | 4,807.344 |
+| 512×512 pattern | **56.05% less** | 2.28× | 2,579.194 | 5,868.22 |
+| 640×480 noise | **70.25% less** | 3.36× | 2,936.929 | 9,872.142 |
+| 1024×1024 noise | **52.83% less** | 2.12× | 9,417.796 | 19,964.419 |
 
-## Performance and resource use
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-The v7 run checked all 5 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates.
-
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
-
-### `hash` and NumPy 2.3.5 + Pillow 13
-
-All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 448.8 | 455.0 | 769.6 | 1232.3 | 2203.3 | 2.708× | 2197.7 |
-| 512×512 noise | 2167.9 | 2742.7 | 5988.1 | 4807.3 | 8053.7 | 1.753× | 364.6 |
-| 512×512 pattern | 2211.1 | 2579.2 | 5093.7 | 5868.2 | 8764.7 | 2.275× | 387.7 |
-| 640×480 noise | 2243.3 | 2936.9 | 4360.0 | 9872.1 | 12,178 | 3.361× | 340.5 |
-| 1024×1024 noise | 6433.1 | 9417.8 | 26,547 | 19,964 | 30,498 | 2.120× | 106.2 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 769.6 | 2203.3 | 2197.7 |
+| 512×512 noise | 5988.1 | 8053.7 | 364.6 |
+| 512×512 pattern | 5093.7 | 8764.7 | 387.7 |
+| 640×480 noise | 4360.0 | 12,178 | 340.5 |
+| 1024×1024 noise | 26,547 | 30,498 | 106.2 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -59,9 +62,6 @@ All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51
 | 512×512 pattern | 3190.9 | 6079.7 | 3.22 | 29.09 | 2.50 | 8.80 |
 | 640×480 noise | 3049.5 | 9879.3 | 3.38 | 29.30 | 2.67 | 8.77 |
 | 1024×1024 noise | 8312.7 | 18,844 | 5.97 | 34.91 | 5.25 | 12.18 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -108,26 +108,23 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates.
 
-</details>
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| RGB 640×480 | blockhash 1.0.0 (Rust) | 553.6 | 630.8 | 14 bits differ |
-| RGB 640×480 | blockhash 1.0.0 + image 0.25.10 (CatmullRom) | 6471.9 | 7189.5 | 1 bit differs |
-| RGB 640×480 | blockhash-core 0.1.0 (JavaScript) | 1147.4 | 3324.2 | 14 bits differ |
-| RGB 640×480 | blockhash-python f28b741 + Pillow 13 bicubic | 18,207 | 19,785 | same output |
-| RGB 640×480 | image_hasher 3.1.1 | 1132.2 | 1367.8 | 14 bits differ |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+At 256×256 the algorithm reads the input buffer directly. It accumulates integer block sums and selects the two central values in each band without sorting the whole band. Doubling both sides of the comparison preserves half-integer medians. A uniform gray level of 128 sets all 256 bits here, while `blockhash-python` clears them because it uses 256 as the channel scale for the brightness cutoff.
+
+### Lossless index storage
+
+An index can store each 64-digit hexadecimal value as 32 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string.
 
 ## Development
 
@@ -139,4 +136,4 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-blockhash/blob/a4bb19f0065bc5d866cfa5ea8fa80a5572796f8a/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-blockhash/blob/main/LICENSE).
