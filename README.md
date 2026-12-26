@@ -4,7 +4,11 @@ Version 0.1.0
 
 Rust implementation of 256-bit Blockhash with separate brightness medians for four horizontal bands.
 
-[**Benchmark results**](#performance) · **1.75× to 3.36× speedup** over the reference across 5 inputs. Rust used **42.95% to 70.25% less time** per call. All 5 outputs matched.
+| Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | ---: | ---: | ---: | ---: |
+| NumPy 2.3.5 + Pillow 13 | **56.05%** | 1.75×–3.36× | 5/5 | 5/5 |
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -30,7 +34,7 @@ Bicubic resizing produces a 256×256 RGB image. Each 16×16 block is compared wi
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 ### `hash` vs. NumPy 2.3.5 + Pillow 13
 
